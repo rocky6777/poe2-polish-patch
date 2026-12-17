@@ -4,7 +4,7 @@ import { loadSchema, ValidFor, POE2_LANG_PATH } from '../src/schema.mjs';
 import { patchTable, readScalarStrings } from '../src/datWriter.mjs';
 import { makeLoader } from '../src/loader.mjs';
 
-const STEAM = 'D:\\Program Files (x86)\\Steam\\steamapps\\common\\Path of Exile 2';
+const STEAM = process.env.POE2_DIR || 'D:\\Program Files (x86)\\Steam\\steamapps\\common\\Path of Exile 2';
 const TABLE = 'ClientStrings';
 
 const schema = await loadSchema();

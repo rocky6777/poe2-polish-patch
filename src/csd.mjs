@@ -49,7 +49,9 @@ function eachDefaultDisplay(text, onDisplay) {
     if (!src) continue;
     total++;
     const out = onDisplay(src);
-    if (out != null && out !== src) {
+    // A straight quote inside the text would end the quoted string early and break
+    // the file, so such a translation keeps the English line.
+    if (out != null && out !== src && !out.includes('"')) {
       lines[i] = line.slice(0, a + 1) + out + line.slice(b);
       changed++;
     }

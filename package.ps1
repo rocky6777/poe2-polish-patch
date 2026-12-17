@@ -18,6 +18,7 @@ New-Item -ItemType Directory -Force $pkg, (Join-Path $pkg 'bin'), (Join-Path $pk
 Write-Host '== Publishing self-contained ApplyPolish.exe ==' -ForegroundColor Cyan
 dotnet publish (Join-Path $root 'ApplyPolish\ApplyPolish.csproj') -c Release -r win-x64 --self-contained `
   -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none `
+  -p:EnableSourceLink=false -p:EnableSourceControlManagerQueries=false `
   -o (Join-Path $pkg 'bin') --nologo | Out-Null
 Get-ChildItem (Join-Path $pkg 'bin') -Filter *.pdb | Remove-Item -Force -ErrorAction SilentlyContinue
 
@@ -28,6 +29,7 @@ Copy-Item (Join-Path $root '.cache\schema.min.json')      (Join-Path $pkg '.cach
 Copy-Item (Join-Path $root '.cache\translations.pl.json') (Join-Path $pkg '.cache')
 Copy-Item (Join-Path $root 'enduser\INSTALL.bat')  $pkg   # double-click launcher
 Copy-Item (Join-Path $root 'enduser\install.ps1')  $pkg
+Copy-Item (Join-Path $root 'enduser\Poe2Install.ps1') $pkg   # game-folder finder install.ps1 uses
 Copy-Item (Join-Path $root 'enduser\README.txt')   $pkg
 Copy-Item (Join-Path $root 'patcher.config.json')  $pkg   # repo URL for auto-update
 

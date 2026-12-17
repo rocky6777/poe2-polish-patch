@@ -14,7 +14,21 @@ const ENDPOINT = 'https://translate.googleapis.com/translate_a/single';
 const CACHE_FILE = path.join(import.meta.dirname, '..', '.cache', 'translations.pl.json');
 
 // Markup we must never let the MT engine alter.
-const PROTECT_RE = /(\{[^}]*\}|<[^>]+>|%[0-9a-zA-Z_]*%|\r\n|\n|\r|\t)/g;
+// Styled text is `<tag>{words}`: the tag and its braces are markup, the words are
+// text the player reads ("Location Discovered\n<smaller>{Vaal Ruins}", "<i>{not}").
+// So the tag with its opening brace(s) and each closing run are separate tokens and
+// the words between them are translated. Lines that also carry {0} placeholders go
+// through a formatter and double the style braces ("<normal>{{{0}}}",
+// "<enchanted>{{... {0}% ...}}"), hence `{{` after a tag. Alternatives, in order:
+//   <<keybind:...>>          an engine token, whole (was cut after the first `>`)
+//   <xitem>{Name}            item-colour text stays whole: item names stay English
+//   <tag>{{ / <tag>{ / <tag> a tag and the style braces it opens
+//   {{ITEM}}                 an escaped placeholder ("buy your {{ITEM}}"), whole
+//   {0} {0:+d} {} {ITEM}     a placeholder
+//   {+ / }+                  any other brace run (style closers, stray braces)
+// `\\n` is the two characters backslash + n: the line break stat descriptions
+// spell out inside their quoted text. MT drops it, so mask it like the rest.
+const PROTECT_RE = /(<<[^>]+>>|<[a-z]*item>\{[^{}]*\}|<[^>]+>(?:\{\{|\{)?|\{\{[^{}]*\}\}|\{[^{}]*\}|\{+|\}+|%[0-9a-zA-Z_]*%|\\n|\r\n|\n|\r|\t)/g;
 // Game glossary links: [Key] or [Key|Display]. The Key (before the optional |)
 // is an internal token the engine matches VERBATIM to resolve the in-game
 // hyperlink/tooltip — translating it silently breaks the link (e.g.
@@ -53,6 +67,8 @@ function markupIntact(src, out) {
   const a = src.match(PROTECT_RE) ?? [];
   const b = out.match(PROTECT_RE) ?? [];
   if (a.length !== b.length) return false;
+  // A lone % ("{0}% reduced") is plain text to MT and sometimes dropped.
+  if ((src.match(/%/g) ?? []).length !== (out.match(/%/g) ?? []).length) return false;
   const count = (arr) => arr.reduce((m, x) => m.set(x, (m.get(x) || 0) + 1), new Map());
   const ca = count(a), cb = count(b);
   for (const [k, v] of ca) if (cb.get(k) !== v) return false;

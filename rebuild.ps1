@@ -9,23 +9,29 @@
     ./rebuild.ps1            # if oo2core is already beside ApplyPolish.exe
 #>
 param(
-  [string]$Poe2Dir = 'D:\Program Files (x86)\Steam\steamapps\common\Path of Exile 2',
+  [string]$Poe2Dir,            # default: found via Steam (see enduser\Poe2Install.ps1)
   [string]$Oo2core,
   [string[]]$BuildArgs = @()   # e.g. -BuildArgs '--tables','ClientStrings'  for a small first test
 )
 $ErrorActionPreference = 'Stop'
 $root    = $PSScriptRoot
+. (Join-Path $root 'enduser\Poe2Install.ps1')
+$Poe2Dir = Find-Poe2 $Poe2Dir
 $index   = Join-Path $Poe2Dir 'Bundles2\_.index.bin'
 $staging = Join-Path $root 'out\staging'
 $exeDir  = Join-Path $root 'ApplyPolish\bin\Release\net8.0'
 $exe     = Join-Path $exeDir 'ApplyPolish.exe'
+$DotnetNoSourceLink = @('-p:EnableSourceLink=false', '-p:EnableSourceControlManagerQueries=false')
 
 if (-not (Test-Path $index)) { throw "Index not found: $index  (set -Poe2Dir)" }
 
 # 1) Build the C# apply tool if needed.
+#    LibGGPK3 references Microsoft.SourceLink.GitHub at a floating version ("*"),
+#    which now resolves to a release whose git task needs the .NET 10 SDK; on an
+#    8/9 SDK the build dies loading it. We need no source links, so turn them off.
 if (-not (Test-Path $exe)) {
   Write-Host '== Building ApplyPolish ==' -ForegroundColor Cyan
-  dotnet build (Join-Path $root 'ApplyPolish\ApplyPolish.csproj') -c Release -nologo
+  dotnet build (Join-Path $root 'ApplyPolish\ApplyPolish.csproj') -c Release -nologo @DotnetNoSourceLink
   if ($LASTEXITCODE) { throw 'dotnet build failed' }
 }
 

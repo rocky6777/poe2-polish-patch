@@ -15,7 +15,7 @@ import * as path from 'path';
 import { fileURLToPath } from 'url';
 import { loadSchema, ValidFor } from './schema.mjs';
 import { readScalarStrings } from './datWriter.mjs';
-import { shouldTranslate } from './translatable.mjs';
+import { shouldTranslate, noteTableColumns } from './translatable.mjs';
 
 // Tables/columns the filter engine matches against (see binary symbols
 // ItemFilter::LoadFilterFromString / PrecalcBaseTypeHashMap).
@@ -80,7 +80,10 @@ export async function buildFilterDict({ srcBalanceDir, cache, schema } = {}) {
       let buf;
       try { buf = readFileSync(path.join(srcBalanceDir, table + '.datc64')); }
       catch { continue; }
-      const cols = readScalarStrings(buf, table, schema, ValidFor.PoE2);
+      let cols;
+      try { cols = readScalarStrings(buf, table, schema, ValidFor.PoE2); }
+      catch (e) { console.warn(`(loot-filter dictionary: skipping ${table}: ${e.message})`); continue; }
+      noteTableColumns(table, cols);
       const nameSet = group === 'item' ? tableSet[table] : out.modNames;
       for (const en of cols[col]) {
         if (!en) continue;

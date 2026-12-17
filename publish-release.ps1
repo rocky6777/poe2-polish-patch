@@ -28,7 +28,7 @@
 #>
 param(
   [string]$Repo    = 'rocky6777/poe2-polish-patch',
-  [string]$Poe2Dir = 'D:\Program Files (x86)\Steam\steamapps\common\Path of Exile 2',
+  [string]$Poe2Dir,            # default: found via Steam (see enduser\Poe2Install.ps1)
   [string]$DistDir = (Join-Path $PSScriptRoot 'dist'),
   [string]$Version,            # override translations version (default: from manifest)
   [string]$Build,              # override PoE2 build id      (default: from Steam appmanifest)
@@ -38,17 +38,9 @@ param(
   [switch]$Yes
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'enduser\Poe2Install.ps1')
 
 function MB([string]$p) { [math]::Round((Get-Item $p).Length / 1MB, 0) }
-
-function Get-Poe2Build([string]$dir) {
-  # appmanifest sits two levels up from ...\steamapps\common\Path of Exile 2
-  $steamapps = Split-Path (Split-Path $dir -Parent) -Parent
-  $acf = Join-Path $steamapps 'appmanifest_2694490.acf'
-  if (-not (Test-Path $acf)) { return $null }
-  if ((Get-Content $acf -Raw) -match '"buildid"\s+"(\d+)"') { return $Matches[1] }
-  return $null
-}
 
 # ---- metadata ----------------------------------------------------------------
 $count = $null
@@ -60,7 +52,7 @@ if (-not $Version) {
   $count    = [int]$manifest.count
 }
 if (-not $Build) {
-  $Build = Get-Poe2Build $Poe2Dir
+  $Build = Get-Poe2Build (Find-Poe2 $Poe2Dir)
   if (-not $Build) { throw "Couldn't read PoE2 buildid from Steam appmanifest. Pass -Build <id> (and -Poe2Dir if your install is elsewhere)." }
 }
 $date = (Get-Date).ToString('yyyy-MM-dd')

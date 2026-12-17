@@ -1,0 +1,8 @@
+{
+ "_about": "Tables whose rows grew at the END in a game patch before the community schema caught up. Each entry is used only while the file row is exactly fileRowLength bytes and the schema describes exactly schemaRowLength; then the schema's columns are read at their usual offsets and the new tail bytes are copied through unchanged. Add an entry only after checking that every string column reads clean text at the old offsets and the previous build's strings are found again. It stops applying by itself once the schema or the table changes.",
+ "MapPins": {
+  "fileRowLength": 258,
+  "schemaRowLength": 226,
+  "checked": "Steam build 27464856 (2026-12-17): 803 rows, all 7 string columns clean at the old offsets, 1,008 of the 1,011 MapPins strings of build 27404403 found"
+ }
+}

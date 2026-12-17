@@ -98,22 +98,68 @@ export function looksLikeIdentifier(s) {
   return IDENTIFIER_RE.test(s);
 }
 
+// Single tokens no writer would put in front of a player, only a programmer:
+// CamelCase compounds ("BeingRevived", "ZodiacDragonIcon"), anything with an
+// underscore ("witch_feetShape", "remove_X_lowest_level_mods"), digit-led words
+// ("1HandedMelee"), number lists ("0,550,800,500", "246,184,138") and rgb(...)
+// colours. Google happily "translates" them ("rgb(218,165,32)" -> "rgb(218165,32)").
+const MACHINE_TOKEN_RE = /^\S*[a-z][A-Z]\S*$|^\S*_\S*$|^\d+[A-Za-z]\S*$|^-?[\d.]+(,\s*-?[\d.]+)+$|^rgba?\(/;
+export function looksMachineMade(s) {
+  return MACHINE_TOKEN_RE.test(s);
+}
+
+// Column names that announce player-facing text. A column without one of these
+// words whose values are all single tokens is an internal key column.
+const DISPLAY_COLUMN_RE = /name|text|title|description|display|label|tooltip|flavour|message|header|caption|hint/i;
+
+// Columns holding names the ENGINE looks up verbatim, found from their values.
+// Keyed "Table.Column"; filled by noteTableColumns() before any value of that
+// table is judged. A column-name denylist missed these: the 0.5.x patch translated
+// BuffDefinitions.Implementation, the buff class each buff runs ("Ignite" ->
+// "Podpalenie", "Bleeding" -> "Krwawienie"), so the client crashed the first time
+// a fight applied one (issue #1), plus monster stances ("Crossbow" -> "Kusza"),
+// skeleton joints, mesh shapes, melee trail files, sound banks, colours and price
+// note codes. A column is internal when every distinct value is one token (no
+// whitespace) and either its name isn't a display name or some value is
+// machine-made (ModType.Name: "IncreasedLife"), or all are acronyms (realm codes
+// "US"/"EU"/"AUG"). "Every value" allows a 5% slip: the engine-key columns carry
+// the odd stray ("Shattered Shield" among 462 buff classes). Display columns of
+// short words ("Small"/"Medium"/"Large") stay translated.
+const INTERNAL_COLUMNS = new Set();
+const ACRONYM_RE = /^[A-Z0-9]{2,}$/;
+export function noteTableColumns(table, cols) {
+  for (const [column, values] of Object.entries(cols)) {
+    const vals = [...new Set(values.map((v) => v?.trim()))].filter((v) => v && !looksLikeReference(v));
+    if (!vals.length) continue;
+    const tokens = vals.filter((v) => !/\s/.test(v));
+    if (tokens.length < vals.length * 0.95) continue;
+    if (!DISPLAY_COLUMN_RE.test(column) || tokens.some(looksMachineMade) || tokens.every((v) => ACRONYM_RE.test(v))) {
+      INTERNAL_COLUMNS.add(`${table}.${column}`);
+    }
+  }
+}
+
 export function shouldTranslate(column, value, table) {
   if (!value) return false;
   if (value.startsWith('[DNT]')) return false;
+  // A column the schema hasn't named is unexplored: nobody has checked that it
+  // holds display text, so leave it as the game ships it.
+  if (!column) return false;
   if (table && SKIP_TABLES.has(table)) return false;
   if (table && SKIP_TABLE_COLUMNS.has(`${table}.${column}`)) return false;
   if (table && KEEP_SOURCE_TABLE_COLUMNS.has(`${table}.${column}`)) return false;
+  if (table && INTERNAL_COLUMNS.has(`${table}.${column}`)) return false;
   if (SKIP_COLUMNS.has(column)) return false;
   if (SKIP_COLUMN_RE.test(column)) return false;
   if (looksLikeReference(value)) return false;
   if (looksLikeIdentifier(value)) return false;
+  if (looksMachineMade(value)) return false;
   if (looksLikeScript(value)) return false;
   return true;
 }
 
 // Value-only predicate (no column) for purging a cache built before these rules.
 export function valueIsNonText(value) {
-  return !value || value.startsWith('[DNT]')
-    || looksLikeReference(value) || looksLikeIdentifier(value) || looksLikeScript(value);
+  return !value || value.startsWith('[DNT]') || looksLikeReference(value)
+    || looksLikeIdentifier(value) || looksMachineMade(value) || looksLikeScript(value);
 }

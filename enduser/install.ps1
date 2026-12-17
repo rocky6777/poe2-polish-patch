@@ -20,27 +20,9 @@ param([string]$Poe2Dir)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 
-function Find-Poe2 {
-  if ($Poe2Dir) { return $Poe2Dir }
-  # Steam install path from registry, then scan every library folder.
-  $steam = (Get-ItemProperty 'HKCU:\SOFTWARE\Valve\Steam' -Name SteamPath -ErrorAction SilentlyContinue).SteamPath
-  $roots = @()
-  if ($steam) {
-    $roots += (Join-Path $steam 'steamapps\common\Path of Exile 2')
-    $vdf = Join-Path $steam 'steamapps\libraryfolders.vdf'
-    if (Test-Path $vdf) {
-      Select-String -Path $vdf -Pattern '"path"\s+"([^"]+)"' | ForEach-Object {
-        $p = $_.Matches[0].Groups[1].Value -replace '\\\\','\'
-        $roots += (Join-Path $p 'steamapps\common\Path of Exile 2')
-      }
-    }
-  }
-  $roots += @('C:','D:','E:','F:' | ForEach-Object { "$_\Program Files (x86)\Steam\steamapps\common\Path of Exile 2" })
-  foreach ($r in $roots) { if (Test-Path (Join-Path $r 'Bundles2\_.index.bin')) { return $r } }
-  throw "Could not find Path of Exile 2. Re-run with:  ./install.ps1 -Poe2Dir '<path to game>'"
-}
+. (Join-Path $root 'Poe2Install.ps1')
 
-$game = Find-Poe2
+$game = Find-Poe2 $Poe2Dir
 $index = Join-Path $game 'Bundles2\_.index.bin'
 Write-Host "Game:  $game" -ForegroundColor Cyan
 

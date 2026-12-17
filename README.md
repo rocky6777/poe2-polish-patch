@@ -27,8 +27,13 @@ read English .datc64  ->  translate (free Google, cached, placeholder-safe)
 - Translations live in a **separate data repo** and are pulled via `src/remote.mjs`
   (`manifest.json` version check → download `translations.pl.json.gz`). Offline-safe.
 - Only genuine **display text** is translated. `src/translatable.mjs` excludes Id columns,
-  asset paths/URLs, internal identifiers, and **executable scripts** (translating those
-  crashes the client — learned the hard way; see that file's comments).
+  asset paths/URLs, internal identifiers, **executable scripts**, and **engine key columns**
+  (single-token columns such as `BuffDefinitions.Implementation`, recognised from their
+  values) — translating any of those crashes the client; see that file's comments.
+- Machine translation gets game terms wrong ("Party" as a celebration, a Well as "Cóż").
+  `src/fixes.pl.json` holds about 43,000 reviewed corrections that replace the cached Polish,
+  following the term list in `src/glossary.pl.md`. Each fix passes the same markup check as
+  a translation, so a bad fix can only keep the old Polish, never break a file.
 - The writer is **append-only** and round-trip tested; `build.mjs` keeps a pristine English
   backup and re-stages any table whose live copy drifted, so re-runs self-heal.
 
@@ -39,8 +44,11 @@ git clone https://github.com/rocky6777/poe2-polish-translations.git   # (optiona
 git clone https://github.com/aianlinb/LibGGPK3.git                    # required dependency
 npm install
 # build the C# apply tool
-dotnet build ApplyPolish/ApplyPolish.csproj -c Release
+dotnet build ApplyPolish/ApplyPolish.csproj -c Release -p:EnableSourceLink=false -p:EnableSourceControlManagerQueries=false
 ```
+
+(The `-p:` switches turn off LibGGPK3's floating SourceLink reference, which otherwise
+needs the .NET 10 SDK.)
 
 ### Maintainer workflow
 ```powershell
@@ -51,7 +59,8 @@ pwsh -File .\publish-translations.ps1
 # build the downloadable installer zip:
 pwsh -File .\package.ps1            # -> dist\PoE2-Polish-Patch.zip
 ```
-Edit `patcher.config.json` to point at your own translations repo.
+The scripts find the game through Steam (any library); pass `-Poe2Dir` or set `POE2_DIR`
+to override. Edit `patcher.config.json` to point at your own translations repo.
 
 ## Layout
 | Path | Purpose |
@@ -60,6 +69,8 @@ Edit `patcher.config.json` to point at your own translations repo.
 | `src/datWriter.mjs` | append-only `.datc64` string patcher (round-trip tested) |
 | `src/translate.mjs` | en→pl, batched free-Google + on-disk cache + markup safety net |
 | `src/translatable.mjs` | what's safe to translate (the crash guards live here) |
+| `src/fixes.pl.json` | reviewed corrections that win over the machine translation (`src/fixes.mjs`) |
+| `src/glossary.pl.md` | the Polish game terms the corrections follow |
 | `src/remote.mjs` | auto-update translations from the data repo |
 | `ApplyPolish/` | C# tool: repacks staging into `Bundles2` (needs oo2core) |
 | `enduser/` | the installer scripts shipped to players |

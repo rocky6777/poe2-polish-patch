@@ -15,7 +15,8 @@ import { pathToFileURL } from 'url';
 import { loadSchema, ValidFor, POE2_LANG_PATH } from './schema.mjs';
 import { patchTable, readScalarStrings } from './datWriter.mjs';
 import { translateMany } from './translate.mjs';
-import { shouldTranslate, valueIsNonText } from './translatable.mjs';
+import { loadFixes, applyFixes } from './fixes.mjs';
+import { shouldTranslate, valueIsNonText, noteTableColumns } from './translatable.mjs';
 import { collectCsdStrings, patchCsd } from './csd.mjs';
 import { buildFilterDict } from './filter.mjs';
 import { pullLatest } from './remote.mjs';
@@ -141,6 +142,7 @@ export function isOurPolish(buf, name, schema, appliedHash) {
   if (name && schema) {
     try {
       const cols = readScalarStrings(buf, name, schema, ValidFor.PoE2);
+      noteTableColumns(name, cols);
       let total = 0, dia = 0, strong = 0;
       for (const [col, vals] of Object.entries(cols))
         for (const s of vals) if (s && shouldTranslate(col, s, name)) {
@@ -257,6 +259,7 @@ async function main() {
     let cols;
     try { cols = readScalarStrings(ps.source, name, schema, ValidFor.PoE2); }
     catch { continue; } // unreadable/incomplete schema -> skip safely
+    noteTableColumns(name, cols); // before any value is judged (engine-key columns)
     for (const [col, values] of Object.entries(cols)) {
       for (const s of values) {
         if (!shouldTranslate(col, s, name)) continue;
@@ -306,6 +309,10 @@ async function main() {
     },
   });
   process.stdout.write('\n');
+
+  // Reviewed corrections (src/fixes.pl.json) replace the machine translation.
+  const fx = applyFixes(map, await loadFixes());
+  console.log(`Applied ${fx.applied.toLocaleString()} reviewed fixes${fx.rejected ? ` (${fx.rejected} skipped for broken markup)` : ''}.`);
 
   // Font workaround: the game font has no glyph for U+0141 (capital "Ł"), so it
   // renders as nothing (an invisible character). Lowercase U+0142 ("ł") DOES

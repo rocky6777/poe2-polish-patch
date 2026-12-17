@@ -10,21 +10,37 @@ const CACHE = path.join(import.meta.dirname, '..', '.cache', 'schema.min.json');
 
 export { ValidFor };
 
-// Fetch the community schema once, cache to disk. Pass {refresh:true} to re-pull.
-export async function loadSchema({ refresh = false } = {}) {
-  if (!refresh) {
-    try {
-      const cached = JSON.parse(await fs.readFile(CACHE, 'utf-8'));
-      if (cached.version === SCHEMA_VERSION) return cached;
-    } catch { /* fall through to fetch */ }
+// Load the community schema: the live copy first, the on-disk cache only when the
+// network is down. `version` is the schema FILE FORMAT, not the game: GGG changes
+// table layouts in most patches (1.0.0 added 86 tables and appended columns to
+// ~70 more) while the format stays 7. Trusting a cache keyed on the format alone
+// read 1.0.0 tables with the 0.x layout, so every table whose row grew failed the
+// row-width check and stayed English (and the patcher zip ships that cache).
+export async function loadSchema() {
+  let cached = null;
+  try {
+    cached = JSON.parse(await fs.readFile(CACHE, 'utf-8'));
+    if (cached.version !== SCHEMA_VERSION) cached = null;
+  } catch { /* no usable cache */ }
+
+  try {
+    const res = await fetch(SCHEMA_URL, { signal: AbortSignal.timeout(60_000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const schema = await res.json();
+    if (schema.version !== SCHEMA_VERSION) {
+      throw new Error(`schema format ${schema.version} != expected ${SCHEMA_VERSION}; update pathofexile-dat`);
+    }
+    if (schema.createdAt !== cached?.createdAt) {
+      await fs.mkdir(path.dirname(CACHE), { recursive: true });
+      await fs.writeFile(CACHE, JSON.stringify(schema));
+    }
+    return schema;
+  } catch (e) {
+    if (!cached) throw new Error(`Could not load the table schema (${e.message}) and none is cached.`);
+    const when = new Date(cached.createdAt * 1000).toISOString().slice(0, 10);
+    console.warn(`(could not refresh the table schema: ${e.message}; using the cached one from ${when})`);
+    return cached;
   }
-  const schema = await (await fetch(SCHEMA_URL)).json();
-  if (schema.version !== SCHEMA_VERSION) {
-    throw new Error(`Schema format ${schema.version} != expected ${SCHEMA_VERSION}; update pathofexile-dat.`);
-  }
-  await fs.mkdir(path.dirname(CACHE), { recursive: true });
-  await fs.writeFile(CACHE, JSON.stringify(schema));
-  return schema;
 }
 
 // Build typed headers with cumulative byte offsets for one table.
